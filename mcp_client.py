@@ -213,7 +213,7 @@ async def weater_tools():
     ):
         return
 
-    if not WEATHER_SERVER_PATH.exists:
+    if not WEATHER_SERVER_PATH.exists():
         raise FileNotFoundError(
             "Weather MCP server path not found"
         )
