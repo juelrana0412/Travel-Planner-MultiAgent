@@ -1,8 +1,14 @@
-import asyncio
-from mcp_client import forecast_mcp_search
+from groq import Groq
+import os
+from dotenv import load_dotenv
 
-if __name__ == "__main__":
-    result = asyncio.run(
-        forecast_mcp_search("Dhaka")
-    )
-    print(result)
+load_dotenv()
+
+client = Groq(
+    api_key=os.getenv("GROQ_API_KEY")
+)
+
+models = client.models.list()
+
+for model in models.data:
+    print(model.id)

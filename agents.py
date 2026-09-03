@@ -6,7 +6,7 @@ load_dotenv()
 os.environ["SSL_CERT_FILE"] = certifi.where()
 os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 
-from typing import TypedDict, Annotated
+from typing import TypedDict, Annotated, Any
 import operator
 import uuid
 import asyncio
@@ -27,7 +27,8 @@ from mcp_client import (
     tavily_mcp_search,
     aviation_mcp_call,
     weather_mcp_search,
-    forecast_mcp_search
+    forecast_mcp_search,
+    extract_destination
 )
 
 def get_database_url():
@@ -50,7 +51,7 @@ if not GROQ_API_KEY:
 
 # LLM object
 llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    model="openai/gpt-oss-20b",
     api_key=GROQ_API_KEY
 )
 
@@ -64,25 +65,110 @@ class TravelState(TypedDict):
     llm_calls: int
     weather_results: str
 
+
+# Find flight inforamton prompt
+FLIGHT_AGENT_PROMPT = """
+You are an expert Flight Travel Assistant.
+
+Your task is to analyze the user's travel request and provide accurate,
+practical flight planning guidance using the available airport and airline data.
+
+User Request:
+{query}
+
+Available Airport Data:
+{airport_data}
+
+Available Airline Data:
+{airline_data}
+
+Instructions:
+1. Identify the most likely departure airport based on the user's location or request.
+2. Identify the most suitable arrival airport for the destination.
+3. Recommend relevant airlines that may operate or serve the route based on the provided data.
+4. Provide an estimated or typical flight duration. Clearly state if it is an estimate.
+5. Provide an estimated airfare range only if reliable pricing information is available; otherwise say that prices must be checked with current flight search services.
+6. Mention possible direct flights or likely connecting routes when the available data supports it.
+7. Warn the user about peak travel seasons, holidays, or factors that may increase prices when relevant.
+8. Provide practical booking advice, such as booking early or being flexible with travel dates.
+9. Do not invent flight schedules, airline availability, prices, or airport information that is not supported by the provided data.
+10. If important information is missing, clearly mention what additional information is needed.
+
+Return the response in the following format:
+
+## Flight Recommendation
+- Departure Airport:
+- Arrival Airport:
+- Suggested Airlines:
+- Flight Type: Direct / Connecting / Unknown
+- Estimated Flight Duration:
+- Estimated Airfare:
+- Pricing/Season Warning:
+- Booking Advice:
+
+Important: Always display all prices in Bangladeshi Taka (৳)
+
+Keep the response concise, clear, and helpful.
+"""
 # Flight Agent
 def flight_agent(state: TravelState):
+    print("\nINSIDE FLIGHT AGENT\n")
+
     query = state["user_query"]
-    flight_data=  aviation_mcp_call(
-                "list_airports")
-    return{
+
+    try:
+
+        airports = asyncio.run(
+            aviation_mcp_call(
+                "list_airports"
+            )
+        )
+
+        airlines = asyncio.run(
+            aviation_mcp_call(
+                "list_airlines"
+            )
+        )
+
+
+        print("\nAIRPORTS:", airports)
+        print("\nAIRLINES:", airlines)
+
+        prompt = FLIGHT_AGENT_PROMPT.format(
+            query=query,
+            airport_data=str(airports)[:3000],
+            airline_data=str(airlines)[:3000]
+        )
+
+        response = llm.invoke([
+            SystemMessage(
+                content="You are an expert travel flight planner."
+            ),
+            HumanMessage(content=prompt)
+        ])
+
+        flight_data = response.content
+
+    except Exception as e:
+
+        flight_data = f"Flight information unavailable: {str(e)}"
+
+    return {
         "flight_results": flight_data,
         "messages": [
-            AIMessage(content="Flight results fetched")
+            AIMessage(
+                content="Flight recommendations generated"
+            )
         ],
-        "llm_calls": state.get("llm_calls",0)+1
-
+        "llm_calls": state.get("llm_calls", 0) + 1
     }
+
 
 
 # Hotel agent
 def hotel_agent(state: TravelState):
     query = f"Best Hotels for {state['user_query']}"
-    hotel_results = tavily_mcp_search(query)
+    hotel_results = asyncio.run(tavily_mcp_search(query))
 
     return{
         "hotel_results": hotel_results,
@@ -91,6 +177,37 @@ def hotel_agent(state: TravelState):
         ],
         "llm_calls": state.get("llm_calls", 0)+1
     }
+
+
+# Weather Agent
+
+def weather_agent(state: TravelState):
+
+    city = extract_destination(state["user_query"])
+
+    weather_data = asyncio.run(
+        weather_mcp_search(city)
+    )
+
+    forecast_data = asyncio.run(
+        forecast_mcp_search(city)
+    )
+
+    return {
+        "weather_results": f"""
+        Current Weather:
+        {weather_data}
+
+        Forecast:
+        {forecast_data}
+        """,
+        "messages": [
+            AIMessage(
+                content="Weather information fetched"
+            )
+        ]
+    }
+
 
 # Itinerrary Agent
 
@@ -106,6 +223,9 @@ Flight Results:
 
 Hotel Results:
 {state['hotel_results']}
+
+Weather Results:
+{state['weather_results']}
 
 Make the itinerary practical, budget-aware, and easy to follow.
 """
@@ -133,16 +253,20 @@ Flight Results:
 Hotels Results:
 {state['hotel_results']}
 
+Weather:
+{state['weather_results']}
+
 Itinerary:
 {state['itinerary']}
 
 Formate the final answer beautifully using these section:
 1. Trip Summary
 2. Flight Information
-3. Hotel Suggestion
-4. Day by Day Itinerary
-5. Estimated Budget
-6. Final Recommendations
+3. Hotel Suggestions
+4. Weather Information
+5. Day-by-Day Itinerary
+6. Estimated Budget
+7. Final Recommendations
 
 Important:
 - Be clear and practical.
@@ -167,12 +291,14 @@ graph = StateGraph(TravelState)
 
 graph.add_node("flight_agent", flight_agent)
 graph.add_node("hotel_agent", hotel_agent)
+graph.add_node("weather_agent", weather_agent)
 graph.add_node("itinerary_agent", itinerary_agent)
 graph.add_node("final_agent", final_agent)
 
 graph.add_edge(START, "flight_agent")
 graph.add_edge("flight_agent", "hotel_agent")
-graph.add_edge("hotel_agent", "itinerary_agent")
+graph.add_edge("hotel_agent", "weather_agent")
+graph.add_edge("weather_agent", "itinerary_agent")
 graph.add_edge("itinerary_agent", "final_agent")
 graph.add_edge("final_agent", END)
 
@@ -209,6 +335,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
             "user_query": user_input,
             "flight_results": "",
             "hotel_results": "",
+            "weather_results": "",
             "itinerary": "",
             "llm_calls": 0
         },
@@ -222,7 +349,7 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
         "answer": final_answer,
         "flight_results": result.get("flight_results", ""),
         "hotel_results": result.get("hotel_results", ""),
-        #"weather_results": result.get("weather_results", ""),
+        "weather_results": result.get("weather_results", ""),
         "itinerary": result.get("itinerary", ""),
         "llm_calls": result.get("llm_calls", 0),
     }

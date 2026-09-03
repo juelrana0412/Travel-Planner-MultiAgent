@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 from langchain_mcp_adapters.client import MultiServerMCPClient
+from langchain_groq import ChatGroq
 
 
 load_dotenv()
@@ -13,6 +14,7 @@ WEATHER_SERVER_PATH = PROJECT_DIR / "custom_mcp_server.py"
 OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY")
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")
 AVIATIONSTACK_API_KEY = os.getenv("AVIATIONSTACK_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 
 client = MultiServerMCPClient(
@@ -48,6 +50,16 @@ client = MultiServerMCPClient(
         }
     }
 )
+
+
+# LLM
+
+llm = ChatGroq(
+    model="openai/gpt-oss-20b",
+    api_key=GROQ_API_KEY
+)
+
+
 
 async def get_all_tools():
     """
@@ -272,3 +284,19 @@ async def forecast_mcp_search(city: str):
         }
     )
     return result
+
+# Destination extractor
+
+def extract_destination(query: str):
+    prompt = f"""
+    Extract only the destination city or country.
+
+    Query:
+    {query}
+
+    Return only destination name.
+    """
+
+    response = llm.invoke(prompt)
+
+    return response.content.strip()
