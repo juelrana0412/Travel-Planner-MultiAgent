@@ -727,7 +727,15 @@ def _serialize_result(
     thread_id: str,
 ) -> dict[str, Any]:
     messages = result.get("messages", [])
-    last_message = messages[-1].content if messages else ""
+    if messages:
+        last_message = (
+            messages[-1].content
+            if hasattr(messages[-1], "content")
+            else str(messages[-1])
+    )
+    else:
+        last_message = ""
+   # last_message = messages[-1].content if messages else ""
     answer = result.get("final_response") or last_message
     interrupt_payload = _interrupt_payload(result)
 
