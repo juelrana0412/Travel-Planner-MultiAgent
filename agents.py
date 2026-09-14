@@ -615,7 +615,7 @@ Important:
 
     return{
         "final_response": response,
-        "messages": [response],
+        "messages": [AIMessage(content=response)],
         "llm_calls": state.get("llm_calls", 0) + 1
     }
 
