@@ -1,129 +1,165 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Travel Planner</title>
-
-    <link rel="stylesheet" href="/static/style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Travel Planner MultiAgent</title>
+  <!-- v4 prevents the browser from using an older cached stylesheet -->
+  <link rel="stylesheet" href="/static/style.css?v=4">
 </head>
-
 <body>
+  <div class="background">
+    <div class="blob blob-one"></div>
+    <div class="blob blob-two"></div>
+    <div class="stars"></div>
+  </div>
 
-    <div class="page-bg">
-        <div class="gradient-circle circle-1"></div>
-        <div class="gradient-circle circle-2"></div>
-        <div class="gradient-circle circle-3"></div>
+  <header class="navbar">
+    <a href="#" class="brand">
+      <span class="brand-icon">✈</span>
+      <span class="brand-name">Travel-Planner</span><span class="brand-ai">AI</span>
+    </a>
+
+    <div class="online"><span></span> AI is online</div>
+  </header>
+
+  <main class="page">
+
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span>✦</span> AI-POWERED TRAVEL PLANNING</div>
+
+        <h1>Go somewhere<br><span>worth remembering.</span></h1>
+
+        <p>
+          Your personal AI travel team plans the details — from flights and
+          stays to weather, budget and a beautiful day-by-day itinerary.
+        </p>
+
+        <div class="hero-points">
+          <div><b>01</b><span>Smart flight<br>recommendations</span></div>
+          <div><b>02</b><span>Handpicked hotel<br>suggestions</span></div>
+          <div><b>03</b><span>Personalized<br>itineraries</span></div>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="visual-card">
+          <div class="visual-top">
+            <span>✦ YOUR NEXT DESTINATION</span>
+            <span class="mini-online">● LIVE</span>
+          </div>
+          <div class="mountain">
+            <div class="moon"></div>
+            <div class="mountain-back"></div>
+            <div class="mountain-front"></div>
+            <div class="lake"></div>
+            <div class="reflection"></div>
+          </div>
+          <div class="visual-caption">
+            <div>
+              <small>DISCOVER</small>
+              <strong>Somewhere beautiful</strong>
+            </div>
+            <span class="arrow">↗</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="planner-card">
+      <div class="planner-header">
+        <div>
+          <span class="card-label">START PLANNING</span>
+          <h2>Where are you going?</h2>
+          <p>Describe your trip naturally. Travel-Planner will take care of the rest.</p>
+        </div>
+        <div class="secure-badge"><span>✓</span> Ready to plan</div>
+      </div>
+
+      <div class="request-box">
+        <div class="request-label"><span>⌕</span> YOUR TRAVEL REQUEST</div>
+
+        <textarea id="userInput"
+          placeholder="Plan a 7-day Japan trip from Bangladesh under ৳200,000 with flights, hotels, weather and sightseeing..."></textarea>
+
+        <div class="request-footer">
+          <span class="hint">Be as detailed as you like — budget, dates, style, preferences...</span>
+          <button id="sendBtn" onclick="sendMessage()">
+            <span id="btnText">Build my itinerary <b>→</b></span>
+            <span id="btnLoader" class="loader hidden"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="examples">
+        <span>QUICK START</span>
+        <button onclick="setPrompt('Plan a complete 7 days Japan trip from Bangladesh including flights, hotels and sightseeing under 2 lakhs.')">🇯🇵 Japan</button>
+        <button onclick="setPrompt('Plan a 5 days Dubai trip from Dhaka with flights, hotels and sightseeing.')">🇦🇪 Dubai</button>
+        <button onclick="setPrompt('Plan a 7 days Thailand trip from Bangladesh with budget hotels and sightseeing.')">🇹🇭 Thailand</button>
+        <button onclick="setPrompt('Give me all country flight info.')">🌎 Flight explorer</button>
+      </div>
+    </section>
+
+    <section id="workflowSection" class="workflow-section hidden">
+      <div class="section-header">
+        <div>
+          <span class="card-label">AI WORKFLOW</span>
+          <h2>Your travel team is planning</h2>
+          <p id="supervisorReasoning"></p>
+        </div>
+        <span id="guardrailBadge" class="guardrail-badge">✓ Guardrail passed</span>
+      </div>
+      <div id="agentChips" class="agent-chips"></div>
+    </section>
+
+    <section id="resultSection" class="result-section hidden">
+      <div class="section-header result-header">
+        <div>
+          <span class="card-label">YOUR JOURNEY</span>
+          <h2 id="resultTitle">Your Final AI Travel Plan</h2>
+          <p id="threadInfo">Thread ID: -</p>
+        </div>
+        <div class="result-actions">
+          <button class="copy-btn" onclick="copyResult()">⧉ Copy</button>
+          <button class="download-btn" onclick="downloadPDF()">↓ PDF</button>
+        </div>
+      </div>
+
+      <div id="pdfContent" class="pdf-content">
+        <div class="print-brand">✈ Travel Planner AI</div>
+        <h1 class="pdf-title">AI Travel Plan</h1>
+        <div id="resultBox" class="result-box"></div>
+      </div>
+    </section>
+
+    <section id="approvalSection" class="approval-section hidden">
+      <div class="approval-icon">✓</div>
+      <div class="approval-body">
+        <span class="card-label warm">HUMAN REVIEW</span>
+        <h2>Your trip is almost ready.</h2>
+        <p id="approvalRequest">Review the draft itinerary and approve it, or request changes.</p>
+        <textarea id="approvalFeedback" class="feedback-input"
+          placeholder="Optional: tell Travel Planner what you'd like changed..."></textarea>
+        <div class="approval-actions">
+          <button id="approveBtn" class="approve-btn" onclick="submitApproval(true)">✓ Approve & finalize</button>
+          <button id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">↻ Request changes</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="errorBox" class="error-box hidden"></section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span class="footer-brand">✈ Travel-Planner AI</span>
+      <span>LangGraph · MCP · Groq · PostgreSQL · Tavily · AviationStack</span>
     </div>
+  </footer>
 
-    <main class="app-container">
-
-        <section class="hero-section">
-            <div class="badge">
-                ✈️ Travel AI Agent — A Multi-Agent Travel Planner with LangGraph & MCP
-            </div>
-
-            <h1>
-                Plan Your Perfect Trip with AI
-            </h1>
-
-            <p>
-                Search flights, discover hotels, and generate a complete travel itinerary using a multi-agent LangGraph system.
-            </p>
-        </section>
-
-        <section class="planner-card">
-
-            <div class="card-header">
-                <div>
-                    <h2>Where do you want to go?</h2>
-                    <p>
-                        Example: Plan a complete 7 days Japan trip from Bangladesh under 2 lakhs.
-                    </p>
-                </div>
-
-                <div class="status-pill">
-                    <span class="status-dot"></span>
-                    Online
-                </div>
-            </div>
-
-            <div class="input-area">
-                <textarea
-                    id="userInput"
-                    placeholder="Plan a complete 7 days Japan trip including flights, hotels and sightseeing under 2 lakhs..."
-                ></textarea>
-
-                <button id="sendBtn" onclick="sendMessage()">
-                    <span id="btnText">Generate Plan</span>
-                    <span id="btnLoader" class="loader hidden"></span>
-                </button>
-            </div>
-
-            <div class="quick-prompts">
-                <button onclick="setPrompt('Plan a complete 7 days Japan trip from Bangladesh including flights, hotels and sightseeing under 2 lakhs.')">
-                    Japan Trip
-                </button>
-
-                <button onclick="setPrompt('Plan a 5 days Dubai trip from Dhaka with flights, hotels and sightseeing.')">
-                    Dubai Trip
-                </button>
-
-                <button onclick="setPrompt('Plan a 7 days Thailand trip from Bangladesh with budget hotels and sightseeing.')">
-                    Thailand Trip
-                </button>
-
-                <button onclick="setPrompt('Give me all country flight info.')">
-                    Global Flights
-                </button>
-            </div>
-
-        </section>
-
-        <section id="resultSection" class="result-section hidden">
-
-            <div class="result-header">
-                <div>
-                    <h2>Your AI Travel Plan</h2>
-                    <p id="threadInfo">Thread ID: -</p>
-                </div>
-
-                <div class="result-actions">
-                    <button class="copy-btn" onclick="copyResult()">
-                        Copy
-                    </button>
-
-                    <button class="download-btn" onclick="downloadPDF()">
-                        Download PDF
-                    </button>
-                </div>
-            </div>
-
-            <div id="pdfContent" class="pdf-content">
-                <h1 class="pdf-title">AI Travel Plan</h1>
-                <div id="resultBox" class="result-box"></div>
-            </div>
-
-        </section>
-
-        <section id="errorBox" class="error-box hidden"></section>
-
-    </main>
-
-    <footer>
-        Built with FastAPI, LangGraph, Groq, PostgreSQL, Tavily and AviationStack
-    </footer>
-
-    <!-- Markdown Renderer -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-
-    <!-- PDF Download Library -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-
-    <!-- Your Custom JS -->
-    <script src="/static/script.js"></script>
-
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="/static/script.js"></script>
 </body>
 </html>

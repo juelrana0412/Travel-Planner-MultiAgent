@@ -63,11 +63,11 @@ class TravelState(TypedDict):
     user_query: str
 
     # Gradial and supervisor state
-    gradrail_allowed: bool
-    gradrail_reasion: str
+    guardrail_allowed: bool
+    guardrail_reason: str
     selected_agents: list[str]
     trip_constraints: dict[str, Any]
-    supervisor_reasioning:str
+    supervisor_reasoning:str
 
     # Specialist agent
     flight_results: str
@@ -109,14 +109,28 @@ def _llm_text(system_prompt: str, user_prompt:str) -> str:
     )
     return str(response.content)
 
-
 def _json_from_llm(text: str) -> dict[str, Any]:
+    start = text.find("{")
+
+    if start == -1:
+        raise ValueError("The model did not return a JSON object.")
+
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError as e:
+        raise ValueError(f"Invalid JSON from LLM: {e}") from e
+
+    if not isinstance(data, dict):
+        raise ValueError("The model response is not a JSON object.")
+
+    return data
+"""def _json_from_llm(text: str) -> dict[str, Any]:
     start = text.find("{")
     end = text.find("}")
 
     if start == -1 or end == -1 or end< start:
         raise ValueError("The model did not retun a json object.")
-    return json.load(text[start : end + 1])
+    return json.loads(text[start : end + 1])"""
 
 
 def _empty_constraints() -> dict[str, Any]:
@@ -179,7 +193,7 @@ User request:
         )
         guardrail_result= _json_from_llm(guardrail_raw)
         allowed = bool(guardrail_result.get("allowed", True))
-        guardrail_reason = str(guardrail_result.get("reason","")).split()
+        guardrail_reason = str(guardrail_result.get("reason",""))
         llm_calls +=1
     except Exception as exc:
         print(f"Guardrail fallback used: {exc}")
@@ -188,7 +202,7 @@ User request:
 
     if not allowed:
         reason = guardrail_reason or (
-            "TripMate AI can only help with travel-planning requests. "
+            "Travel Planner AI can only help with travel-planning requests. "
             "Please ask about a destination, flight, hotel, weather, budget, "
             "or itinerary."
         )
@@ -251,7 +265,7 @@ User request:
         if isinstance(parsed_constraints, dict):
             constraints.update(parsed_constraints)
 
-        reasoning = str(parsed.get("reasoning", "")).split()
+        reasoning = str(parsed.get("reasoning", ""))
         llm_calls += 1
 
     except Exception as exc:
@@ -274,7 +288,7 @@ User request:
 
 # Guardrail block response
 def guardrail_block_agent(state: TravelState):
-    reason = state.get("final_response") or state.get("gradrail_reasion") or (
+    reason = state.get("final_response") or state.get("guardrail_reason") or (
         "This request was blocked by the travel input guardail."
     )
     return{
@@ -357,14 +371,12 @@ def flight_agent(state: TravelState):
             airline_data=str(airlines)[:3000]
         )
 
-        response = llm.invoke([
-            SystemMessage(
-                content="You are an expert travel flight planner."
-            ),
-            HumanMessage(content=prompt)
-        ])
+        response = _llm_text(
+            "You are an expert travel flight planner.",
+            prompt
+        )
 
-        flight_data = response.content
+        flight_data = response
 
     except Exception as e:
 
@@ -392,7 +404,7 @@ def hotel_agent(state: TravelState):
         "messages":[
             AIMessage(content="Hotel information fetch.")
         ],
-        "llm_calls": state.get("llm_calls", 0)+1
+        "llm_calls": state.get("llm_calls", 0)
     }
 
 
@@ -455,14 +467,13 @@ Return:
 
 If exact live prices are unavailabe, clearly label estimates as approximate
 """
-    response = llm.invoke(
-        [
-            SystemMessage(content= "You are a practical travel budget analyst"),
-            HumanMessage(content=prompt)
-        ]
-    )
+    response = _llm_text(
+            "You are a practical travel budget analyst",
+            prompt
+        )
+
     return{
-        "budget_results": response.content,
+        "budget_results": response,
         "messages": [AIMessage(content="Budget assesment genetated")],
         "llm_calls": state.get("llm_calls",0)+1
     }
@@ -495,17 +506,18 @@ Budget Results:
 
 Make the itinerary practical, budget-aware, and easy to follow.
 """
-    response= llm.invoke([
-            SystemMessage(content="You are an expert travel planer."),
-            HumanMessage(content = prompt)
-    ])
+    response= _llm_text(
+            "You are an expert travel planer.",
+            prompt
+        )
+
 
     approval_request = (
         "Please review the generated draft itinerary. Approve it to create the "
         "final polished plan, or provide feedback for revision."
     )
     return{
-        "itinerary": response.content,
+        "itinerary": response,
         "approval_request": approval_request,
         "messages": [AIMessage(content="Draft itinerary created for human review.")],
         "llm_calls": state.get("llm_calls",0)+1
@@ -594,14 +606,15 @@ Important:
 - Mention that live flight API may not provide ticket prices if pricing is unavailable.
 - Include weather-based travel advice.
 - Keep the response useful for real travel planning.
+- Track all trip costs in the local currency of the destination.
 """
-    response = llm.invoke([
-        SystemMessage(content="You are a professional AI travel booking assistent"),
-        HumanMessage(content=final_prompt)
-    ])
+    response = _llm_text(
+        "You are a professional AI travel booking assistent",
+        final_prompt
+    )
 
     return{
-        "final_response": response.content,
+        "final_response": response,
         "messages": [response],
         "llm_calls": state.get("llm_calls", 0) + 1
     }
@@ -619,7 +632,7 @@ ROUTE_MAP = {
 
 def _selected_agents(state: TravelState) -> list[str]:
     selected = state.get("selected_agents", [])
-    return [agent for agent in AGENT_ORDER if agent in selected]
+    return [agent for agent in ORDER_AGENTS if agent in selected]
 
 
 def route_from_supervisor(state: TravelState) -> str:
@@ -633,9 +646,9 @@ def route_from_supervisor(state: TravelState) -> str:
 def route_after_agent(current_agent: str):
     def route(state: TravelState) -> str:
         selected = _selected_agents(state)
-        current_index = AGENT_ORDER.index(current_agent)
+        current_index = ORDER_AGENTS.index(current_agent)
 
-        for next_agent in AGENT_ORDER[current_index + 1 :]:
+        for next_agent in ORDER_AGENTS[current_index + 1 :]:
             if next_agent in selected:
                 return next_agent
 
